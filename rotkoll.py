@@ -15,15 +15,32 @@ import unicodedata
 import webbrowser
 
 
+def logical_lines(text):
+    """Some exporters write literal newlines inside long text fields."""
+    pending = None
+    for number, line in enumerate(text.lstrip("\ufeff").splitlines(), 1):
+        if not line.strip():
+            continue
+        if (pending and not re.match(r"^\s*\d+\s+", line)
+                and re.match(r"^\s*\d+\s+(?:TEXT|NOTE|CONC|CONT)\b", pending[1][0])):
+            pending[1].append(line)
+            continue
+        if pending:
+            yield pending[0], "\n".join(pending[1])
+        pending = number, [line]
+    if pending:
+        yield pending[0], "\n".join(pending[1])
+
+
 def parse(text):
     """Keep tag paths and repeated values, never execute embedded links."""
     records = {}
     stack = []
     record = None
-    for number, line in enumerate(text.lstrip("\ufeff").splitlines(), 1):
+    for number, line in logical_lines(text):
         if not line.strip():
             continue
-        match = re.fullmatch(r"(\d+)\s+(?:(@[^\s@]+@)\s+)?([\w]+)(?:\s+(.*))?", line.strip())
+        match = re.fullmatch(r"(\d+)\s+(?:(@[^\s@]+@)\s+)?([\w]+)(?:\s+(.*))?", line.strip(), re.DOTALL)
         if not match:
             raise ValueError(f"Ogiltig rad {number}")
         level, key, tag, value = match.groups()
@@ -100,7 +117,9 @@ def analyze(records):
 
         flags = []
         if i in candidates:
-            flags.append("Möjlig dubblett")
+            twin = any(re.search(r"\b(?:tvilling(?:ar)?|twins?)\b", v, re.I)
+                       for v in p.get("BIRT.NOTE", []))
+            flags.append("Tvilling nämnd – granska separat" if twin else "Möjlig dubblett")
         if not year(" ".join(p.get("BIRT.DATE", []))):
             flags.append("Saknar födelseår")
         if len(parents[i].intersection(people)) < 2:
@@ -119,8 +138,17 @@ def analyze(records):
                     source = records[value][1]
                     value += " " + " ".join(source.get("TITL", []) + source.get("WWW", []))
                 refs.append(value.strip())
+        links = [url for path, values in p.items() if path.split(".")[-1] in ("NOTE", "WWW")
+                 for value in values for url in re.findall(r"https?://[^\s<>\"']+", value, re.I)]
         if not refs:
-            flags.append("Saknar källa")
+            flags.append("Länk utan källpost" if links else "Saknar källa")
+        for url in dict.fromkeys(links):
+            image = re.match(r"https?://sok\.riksarkivet\.se/bildvisning/([A-Za-z0-9_]+)", url, re.I)
+            if image:
+                refs.append("Riksarkivet " + image[1])
+            else:
+                host = re.match(r"https?://([a-z0-9.-]+)(?:/|$)", url, re.I)
+                refs.append("Webblänk " + (host[1] if host else "(se original)"))
         if not (any(p.get("DEAT.DATE", [])) or "Y" in p.get("DEAT", [])):
             flags.append("Kontrollera livsstatus")
         family = ", ".join(names.get(j, "?") + " " + j for j in sorted(parents[i]))
@@ -159,7 +187,7 @@ def render(people, previous=None):
         warning = "".join(f"<span>{html.escape(s)}</span>" for s in flags.split(" · ") if s)
         kind = " ".join(code for code, label in [
             ("dup", "Möjlig dubblett"), ("source", "Saknar källa"),
-            ("parents", "Ofullständiga föräldrar")] if label in flags)
+            ("links", "Länk utan källpost"), ("parents", "Ofullständiga föräldrar")] if label in flags)
         if change:
             kind += " delta"
         if change == "Saknas nu":
@@ -170,9 +198,10 @@ def render(people, previous=None):
                     f'<small>{html.escape(key)} {change}</small></td>{cells}<td>{warning}</td></tr>')
     counts = [len(people), sum("Möjlig dubblett" in p.flags for p in people),
               sum("Saknar källa" in p.flags for p in people),
+              sum("Länk utan källpost" in p.flags for p in people),
               sum("Ofullständiga föräldrar" in p.flags for p in people)]
-    labels = ["Personer", "Möjliga dubbletter", "Utan källa", "Färre än två föräldrar"]
-    codes = ["all", "dup", "source", "parents"]
+    labels = ["Personer", "Möjliga dubbletter", "Utan källspår", "Länk utan källpost", "Färre än två föräldrar"]
+    codes = ["all", "dup", "source", "links", "parents"]
     if previous is not None:
         counts.extend([len(changes), len(missing)])
         labels.extend(["Nya eller ändrade", "Saknas nu"])

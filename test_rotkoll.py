@@ -75,3 +75,26 @@ class Review(unittest.TestCase):
         row = analyze(parse("0 @X@ INDI\n1 NAME Test\n1 DEAT Y"))[0]
         self.assertNotIn("livsstatus", row.flags)
         self.assertIn("Saknar födelseår", row.flags)
+
+    def test_literal_linebreaks(self):
+        data = "0 @P@ INDI\r\n1 NOTE First\nSecond\r\n2 CONC part\nThird\r\n1 SEX U"
+        record = parse(data)["@P@"][1]
+        self.assertEqual(record["NOTE"], ["First\nSecondpart\nThird"])
+        self.assertEqual(record["SEX"], ["U"])
+        with self.assertRaises(ValueError):
+            parse("0 @P@ INDI\n1 NAME Test\nmalformed")
+
+    def test_notes_are_not_citations(self):
+        data = ("0 @P@ INDI\n1 NOTE https://example.org/private?token=hidden\n"
+                "1 NOTE https://sok.riksarkivet.se/bildvisning/TEST_00000")
+        person = analyze(parse(data))[0]
+        self.assertIn("Länk utan källpost", person.flags)
+        self.assertIn("TEST_00000", person.sources)
+        self.assertNotIn("token=hidden", render([person]))
+
+    def test_twins(self):
+        data = SAMPLE.replace("1 BIRT", "1 BIRT\n2 NOTE Tvilling")
+        first, second, _ = analyze(parse(data))
+        for person in (first, second):
+            self.assertIn("Tvilling nämnd", person.flags)
+            self.assertNotIn("Möjlig dubblett", person.flags)

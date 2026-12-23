@@ -37,7 +37,9 @@ Varje körning får en egen mapp under `~/.rotkoll/`. Öppna den via **Finder �
 ### Så tolkar du resultatet
 
 - **Möjlig dubblett** betyder samma normaliserade namn och första fyrsiffriga födelseår. Två olika personer kan matcha. Slå aldrig ihop poster utan ytterligare belägg.
-- **Utan källa** gäller personens egna SOUR-taggar, även under händelser. Familjens källor, webblänkar i anteckningar och leverantörsspecifika fält kan saknas i översikten.
+- **Utan källspår** betyder att läsaren varken hittat en användbar SOUR-post eller en webblänk i personens NOTE- eller WWW-fält. Familjens källor och specialfält kan saknas. En webblänk är ingen garanti för källans innehåll.
+- **Länk utan källpost** visar personer med webblänkar men utan användbar SOUR-referens. För Riksarkivets bildvisning visas bild-ID, för andra länkar normalt bara domännamnet.
+- **Tvilling nämnd** visas separat om födelseanteckningen för en möjlig dubblett nämner tvilling på svenska eller engelska. Kontrollera båda posterna manuellt.
 - **Föräldrar** hämtas via FAMC eller CHIL och HUSB/WIFE. Olika typer av föräldraskap särskiljs inte.
 - **Jämförelse** förutsätter stabila person-ID:n i två exporter från samma träd. Ändrat namn markeras för kontroll. Även omordnade uppgifter kan ge utslag. Ett saknat ID bevisar inte att någon raderats.
 - **Livsstatus** är en manuell kontrollpunkt. Verktyget avgör aldrig vilka personer som får publiceras.
