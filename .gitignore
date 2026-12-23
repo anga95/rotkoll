@@ -1,0 +1,11 @@
+*
+!/.gitignore
+!/README.md
+!/rotkoll.py
+!/test_rotkoll.py
+!/report.html
+!/banner.svg
+!/.github/
+!/.github/workflows/
+!/.github/workflows/tests.yml
+!/demo.py

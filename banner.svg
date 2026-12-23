@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 232" width="960" height="232">
+  <rect width="960" height="232" rx="22" fill="#103f39"/>
+  <g stroke="#90c6ac" fill="none" stroke-width="3">
+    <path d="M743 185V130H640V75H595V42M743 130H845V75H890V42M640 75H685V42M845 75H800V42"/>
+  </g>
+  <g fill="#e1edce">
+    <circle cx="595" cy="42" r="10"/><circle cx="685" cy="42" r="10"/>
+    <circle cx="800" cy="42" r="10"/><circle cx="890" cy="42" r="10"/>
+    <circle cx="640" cy="130" r="15"/><circle cx="845" cy="130" r="15"/>
+  </g>
+  <circle cx="743" cy="185" r="21" fill="#f3bd75"/>
+  <text x="54" y="126" font-family="Georgia,serif" font-size="94" fill="#fffbed">Rotkoll</text>
+  <text x="60" y="174" font-family="sans-serif" font-size="19" letter-spacing="3" fill="#c6e4cc">LOKAL GEDCOM-GRANSKNING</text>
+</svg>

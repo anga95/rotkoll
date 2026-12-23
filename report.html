@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Rotkoll • Privat rapport</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f6f5ee;color:#153f38;margin:0 auto;padding:4vw;max-width:1700px;font:16px/1.45 system-ui}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #becfc4;padding-bottom:16px}
+header b{font: bold 24px Georgia}header span{font-size:13px}
+h1{font:normal clamp(38px,5vw,70px) Georgia;margin:40px 0 10px;letter-spacing:-.04em}
+p,small,output{color:#49665d}p{margin:0 0 24px}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px}
+button,input{font:inherit;background:white;color:inherit;border:1px solid #cdd8cf;border-radius:12px;padding:14px}
+button{cursor:pointer;text-align:left;font-size:14px}
+button:hover{border-color:#155347}
+button[aria-pressed=true]{background:#154f45;color:white}
+strong{display:block;font:36px Georgia;margin-top:8px}
+section{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 14px}
+input{width:min(70%,480px)}output{font-size:14px}
+div{overflow:auto;max-height:65vh;border-radius:12px;background:white}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+td,th{padding:16px;min-width:145px;vertical-align:top;overflow-wrap:anywhere;border-bottom:1px solid #e6ebe7}
+td:first-child,td:last-child{min-width:200px}
+th{background:#dce9df;position:sticky;top:0}
+small{display:block;margin-top:6px;white-space:pre-wrap}
+td span{display:inline-block;background:#fcf1d8;color:#83411c;border-radius:5px;padding:3px 7px;margin:0 4px 4px 0;font-size:12px}
+tr:hover{background:#fffaf0}footer{margin:24px 0;font-size:14px}
+@media(max-width:600px){nav{grid-template-columns:1fr 1fr}button{padding:10px}header span{font-size:11px}}
+</style>
+<header><b>⚘ Rotkoll</b><span>Privat rapport · Sparad lokalt</span></header>
+<h1>Släktöversikt</h1>
+<p>Välj en grupp och sök sedan bland personerna. Kontrollera alltid mot originalkällan.</p>
+<nav aria-label="Urval"><!--FILTERS--></nav>
+<section><input type="search" aria-label="Sök i tabellen" placeholder="Sök namn, ort, ID eller källa…"><output aria-live="polite"></output></section>
+<div tabindex="0" aria-label="Personlista">
+<table><thead><tr><th>Person</th><th>Född</th><th>Död</th><th>Föräldrar</th><th>Källreferenser</th><th>Granska</th></tr></thead>
+<tbody><!--ROWS--></tbody></table>
+</div>
+<footer>En möjlig dubblett har samma namn och födelseår som en annan post. Kontrollera livsstatus betyder att en tydlig dödsuppgift saknas. Rapporten kan innehålla levande personer. Dela den inte offentligt.</footer>
+<script>
+const input = document.querySelector('input');
+const buttons = document.querySelectorAll('button');
+const entries = Array.from(document.querySelectorAll('tbody tr'), row => ({
+  row, tags: row.dataset.kind.split(' '),
+  text: Array.from(row.cells, cell => cell.textContent).join(' ').normalize().toLowerCase()
+}));
+let selected = 'all';
+function showRows() {
+  const words = input.value.normalize().toLowerCase().trim().split(/\s+/);
+  let count = 0;
+  for (const {row, tags, text} of entries) {
+    const matches = selected === 'all' ? !tags.includes('missing') : tags.includes(selected);
+    row.hidden = !matches || !words.every(word => text.includes(word));
+    if (!row.hidden) count++;
+  }
+  document.querySelector('output').textContent = count ? count + ' visas' : 'Inga träffar';
+  for (const button of buttons) button.setAttribute('aria-pressed', button.dataset.filter === selected);
+}
+for (const button of buttons) button.onclick = () => { selected = button.dataset.filter; showRows(); };
+input.oninput = showRows;
+showRows();
+</script>
+</html>
