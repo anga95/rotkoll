@@ -89,6 +89,7 @@ class Person:
     sources: str
     flags: str
     fingerprint: str
+    parent_ids: tuple = ()
 
 
 def analyze(records):
@@ -156,7 +157,8 @@ def analyze(records):
         data = json.dumps([p, family, sources], sort_keys=True, ensure_ascii=False)
         digest = hashlib.sha256(data.encode()).hexdigest()
         result.append(Person(i, names[i], event("BIRT"), event("DEAT"), family,
-                             sources, " · ".join(dict.fromkeys(flags)), digest))
+                             sources, " · ".join(dict.fromkeys(flags)), digest,
+                             tuple(sorted(parents[i].intersection(people)))))
     return result
 
 
@@ -180,7 +182,7 @@ def render(people, previous=None):
     missing_ids = {p.key for p in missing}
     rows = []
     for person in people + missing:
-        key, name, birth, death, parents, sources, flags, _ = astuple(person)
+        key, name, birth, death, parents, sources, flags, _, _ = astuple(person)
         change = changes.get(key, "")
         if key in missing_ids:
             change = "Saknas nu"
@@ -209,6 +211,9 @@ def render(people, previous=None):
     buttons = "".join(f'<button data-filter="{code}">{label}<strong>{count}</strong></button>'
                       for code, label, count in zip(codes, labels, counts))
     template = Path(__file__).with_name("report.html").read_text(encoding="utf-8")
+    graph = {p.key: [p.name, p.birth, p.death, p.parent_ids, p.sources, p.flags] for p in people}
+    payload = json.dumps(graph, ensure_ascii=False).replace("<", r"\u003c")
+    template = template.replace("/*GRAPH*/", payload)
     return template.replace("<!--FILTERS-->", buttons).replace("<!--ROWS-->", "".join(rows))
 
 
@@ -227,7 +232,7 @@ def save(people, previous=None, base=None):
         conn.execute("""CREATE TABLE people (
             id TEXT PRIMARY KEY, name TEXT, birth TEXT, death TEXT, parents TEXT,
             sources TEXT, flags TEXT, fingerprint TEXT)""")
-        conn.executemany("INSERT INTO people VALUES (?,?,?,?,?,?,?,?)", map(astuple, people))
+        conn.executemany("INSERT INTO people VALUES (?,?,?,?,?,?,?,?)", (astuple(p)[:8] for p in people))
     page = folder / "rapport.html"
     page.write_text(render(people, previous), encoding="utf-8")
     return page

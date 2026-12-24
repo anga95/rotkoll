@@ -98,3 +98,22 @@ class Review(unittest.TestCase):
         for person in (first, second):
             self.assertIn("Tvilling nämnd", person.flags)
             self.assertNotIn("Möjlig dubblett", person.flags)
+
+    def test_graph_uses_ids_even_for_identical_names(self):
+        people = analyze(parse("""0 @A@ INDI
+1 NAME Sam /Test/
+0 @B@ INDI
+1 NAME Sam /Test/
+0 @C@ INDI
+1 FAMC @F@
+0 @F@ FAM
+1 HUSB @A@
+1 WIFE @B@
+"""))
+        self.assertEqual(people[2].parent_ids, ("@A@", "@B@"))
+        self.assertIn('["@A@", "@B@"]', render(people))
+
+    def test_graph_escapes_script_end(self):
+        page = render(analyze(parse("0 @A@ INDI\n1 BIRT\n2 PLAC </script><script>bad")))
+        self.assertNotIn("</script><script>bad", page)
+        self.assertIn(r"\u003c/script>", page)

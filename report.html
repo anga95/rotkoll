@@ -32,6 +32,147 @@ tr:hover{background:#fffaf0}footer{margin:24px 0;font-size:14px}
 <header><b>⚘ Rotkoll</b><span>Privat rapport · Sparad lokalt</span></header>
 <h1>Släktöversikt</h1>
 <p>Välj en grupp och sök sedan bland personerna. Kontrollera alltid mot originalkällan.</p>
+<style>
+#tree{padding:clamp(12px,2vw,28px);background:#fff;border:1px solid #d5ded6;border-radius:20px;margin:24px 0}
+#tree label{display:inline-block;font-size:13px;margin:5px 10px 8px 0;max-width:100%}
+#tree select{display:block;font:inherit;color:inherit;background:#f7faf6;border:1px solid #c8d8cf;border-radius:8px;padding:10px;width:255px;max-width:100%}
+#tree input{width:auto;accent-color:#165649}
+#tree h2{font:28px Georgia;margin:0 0 12px}
+#tree p{margin:8px 0;font-size:14px;overflow-wrap:anywhere}
+#tree svg{display:block;background:#fcfbf6}
+#tree text{font:12px system-ui;fill:#21463e}
+#tree g{cursor:pointer}
+#tree g:hover circle,#tree g:focus circle{stroke:#d37730;stroke-width:4}
+#tree a{color:#145c51}
+#tree details{padding:12px 0;border-top:1px solid #dde7df}
+</style>
+<article id="tree">
+<h2>Släktvägar</h2>
+<label>Utgå från<select id="origin"></select></label>
+<label>Riktning<select id="mode"><option>Anor</option><option>Efterkommande</option></select></label>
+<label>Följ vägen till<select id="focusPerson"></select></label>
+<label><input type="checkbox" id="labels"> Visa namn</label>
+<p id="stats"></p>
+<div><svg id="mapTree" aria-label="Släktled"></svg></div>
+<p>🔵 Startperson　🟢 Källspår　⚪ Utan källa　🟠 Granska länk eller dubblett</p>
+<small>Färgen gäller personen. Kontrollera varje enskilt släktled i originalet. Endast sammanhängande vägar visas.</small>
+<h3 id="who"></h3><p id="route"></p><p id="facts"></p><p id="refs"></p>
+<details><summary>Jämför med en annan person</summary>
+<label>Välj person<select id="relative"></select></label><p id="kin"></p></details>
+<details><summary>Forskningskö · närmaste luckor först</summary><ol id="todo"></ol></details>
+</article>
+<script>
+(()=>{
+const data=/*GRAPH*/;
+const ids=Object.keys(data), el=id=>document.getElementById(id);
+if(!ids.length){el('tree').hidden=true;return}
+const origin=el('origin'), focus=el('focusPerson'), relative=el('relative'), svg=el('mapTree');
+const children=new Map(ids.map(i=>[i,[]]));
+const title=i=>data[i][0]+' '+(data[i][1].match(/\b\d{4}\b/)||[''])[0];
+for(const i of ids){
+  for(const p of data[i][3]) children.get(p).push(i);
+  for(const box of [origin,relative]) box.add(new Option(title(i)+' · '+i,i));
+}
+function ancestors(start){
+  const paths=new Map([[start,[start]]]);
+  for(const [id,path] of paths){
+    for(const p of data[id][3]) if(!paths.has(p)) paths.set(p,[...path,p]);
+  }
+  return paths;
+}
+function compare(){
+  const a=ancestors(origin.value), b=ancestors(relative.value);
+  const score=i=>a.get(i).length+b.get(i).length;
+  const shared=[...a.keys()].filter(i=>b.has(i)).sort((i,j)=>score(i)-score(j));
+  const i=shared[0];
+  if(!i){el('kin').textContent='Ingen gemensam ana hittad i exporten.';return}
+  const x=a.get(i).length-1,y=b.get(i).length-1;
+  const degree=['Rakt led','Syskon','Kusiner','Sysslingar','Bryllingar','Femmänningar'][Math.min(x,y)]||'Sidogren';
+  el('kin').textContent=(x+y===0?'Samma person':degree+(x!==y&&x*y?' med '+Math.abs(x-y)+' generationsskillnad':''))+
+    ' · '+x+' och '+y+' led. '+a.get(i).map(title).join(' → ')+(y?' ← '+b.get(i).slice(0,-1).reverse().map(title).join(' ← '):'');
+}
+function draw(reset){
+  const down=el('mode').selectedIndex, names=el('labels').checked;
+  const nodes=[], levels=[], unique=new Set();
+  let row=0, limited=false;
+  function visit(i,parent,depth){
+    if(nodes.length>=1500||depth>20){limited=true;return}
+    const n={i,parent,depth,index:nodes.length};
+    nodes.push(n);unique.add(i);levels[depth]=(levels[depth]||0)+1;
+    const kids=[];
+    for(const j of down?children.get(i):data[i][3]){
+      let p=n;while(p&&p.i!==j)p=p.parent;
+      if(p){limited=true;continue}
+      const child=visit(j,n,depth+1);
+      if(child)kids.push(child);
+    }
+    n.y=50+(names?32:17)*row;
+    if(kids.length)n.y=(kids[0].y+kids[kids.length-1].y)/2;
+    else row++;
+    return n;
+  }
+  visit(origin.value,null,0);
+  const selected=reset?0:Number(focus.value);
+  focus.replaceChildren();
+  for(const n of nodes)focus.add(new Option(title(n.i)+' · led '+n.depth,n.index));
+  focus.selectedIndex=selected;
+  const active=nodes[selected], route=[];
+  for(let n=active;n;n=n.parent)route.unshift(n);
+  el('stats').textContent=(nodes.length-1)+' platser · '+(unique.size-1)+' unika personer utöver starten · '+(levels.length-1)+' led'+(limited?' · begränsad vy (cykel, djup eller storlek)':'');
+  const step=names?205:85, height=Math.max(210,row*(names?32:17)+70);
+  svg.replaceChildren();svg.setAttribute('width',Math.max(300,levels.length*step+30));svg.setAttribute('height',height);
+  function shape(tag,attrs,parent=svg){
+    const s=document.createElementNS(svg.namespaceURI,tag);
+    for(const [k,v] of Object.entries(attrs))s.setAttribute(k,v);
+    parent.append(s);return s;
+  }
+  levels.forEach((count,d)=>{
+    const x=24+d*step;
+    shape('path',{d:'M'+x+' 33V'+height,stroke:'#e9ebe3','stroke-dasharray':'3 5'});
+    shape('text',{x:x-10,y:21}).textContent=d?d+' · '+count:'Start';
+  });
+  for(const n of nodes){
+    n.x=24+n.depth*step;
+    const p=n.parent;
+    if(p)shape('path',{d:'M'+p.x+' '+p.y+' C'+(n.x-step/2)+' '+p.y+' '+(n.x-step/2)+' '+n.y+' '+n.x+' '+n.y,fill:'none',stroke:'#c1d4ca'});
+  }
+  shape('polyline',{points:route.map(n=>n.x+','+n.y).join(' '),fill:'none',stroke:'#236398','stroke-width':3});
+  for(const n of nodes){
+    const [name,b,d,parents,refs,flags]=data[n.i];
+    const g=shape('g',{transform:'translate('+n.x+' '+n.y+')',tabindex:0,role:'button','aria-label':title(n.i)});
+    shape('title',{},g).textContent=title(n.i);
+    const color=!n.parent?'#236398':/familjelänk|dubblett/.test(flags)?'#d78d36':refs?'#176453':'white';
+    shape('circle',{r:n===active?8:5,fill:color,stroke:n===active?'#ba6525':'#20574b','stroke-width':n===active?3:1},g);
+    if(names)shape('text',{x:12,y:4,stroke:'#fcfbf6','stroke-width':4,'paint-order':'stroke'},g).textContent=name.length>24?name.slice(0,22)+'…':name;
+    g.onclick=()=>{focus.selectedIndex=n.index;draw(false)};
+    g.onkeydown=e=>{if(e.key==='Enter')g.onclick()};
+  }
+  const [name,b,d,parents,refs,flags]=data[active.i];
+  el('who').textContent=name+' · '+active.i;
+  el('route').textContent=route.map(n=>title(n.i)).join(' → ');
+  el('facts').textContent=['Född '+(b||'—'),'Död '+(d||'—'),flags].filter(Boolean).join(' · ');
+  el('refs').textContent=refs||'Ingen källa registrerad';
+  for(const [,id] of refs.matchAll(/Riksarkivet ([A-Za-z0-9_]+)/g)){
+    const a=document.createElement('a');a.textContent=' Öppna bild '+id;a.href='https://sok.riksarkivet.se/bildvisning/'+id;a.rel='noreferrer';a.target='_blank';el('refs').append(a);
+  }
+  el('todo').replaceChildren();
+  const seen=new Set();
+  for(const n of [...nodes].sort((a,b)=>a.depth-b.depth)){
+    if(seen.has(n.i)||!data[n.i][5])continue;
+    seen.add(n.i);
+    const li=document.createElement('li'),btn=document.createElement('button');
+    btn.textContent=title(n.i)+' · '+data[n.i][5];
+    btn.onclick=()=>{focus.selectedIndex=n.index;draw(false);el('who').scrollIntoView()};
+    li.append(btn);el('todo').append(li);
+  }
+  compare();
+}
+origin.onchange=el('mode').onchange=()=>draw(true);
+focus.onchange=el('labels').onchange=()=>draw(false);
+relative.onchange=compare;
+draw(true);
+})();
+</script>
 <nav aria-label="Urval"><!--FILTERS--></nav>
 <section><input type="search" aria-label="Sök i tabellen" placeholder="Sök namn, ort, ID eller källa…"><output aria-live="polite"></output></section>
 <div tabindex="0" aria-label="Personlista">
@@ -40,8 +181,8 @@ tr:hover{background:#fffaf0}footer{margin:24px 0;font-size:14px}
 </div>
 <footer>En möjlig dubblett har samma namn och födelseår som en annan post. Kontrollera livsstatus betyder att en tydlig dödsuppgift saknas. Rapporten kan innehålla levande personer. Dela den inte offentligt.</footer>
 <script>
-const input = document.querySelector('input');
-const buttons = document.querySelectorAll('button');
+const input = document.querySelector('input[type=search]');
+const buttons = document.querySelectorAll('nav button');
 const entries = Array.from(document.querySelectorAll('tbody tr'), row => ({
   row, tags: row.dataset.kind.split(' '),
   text: Array.from(row.cells, cell => cell.textContent).join(' ').normalize().toLowerCase()
