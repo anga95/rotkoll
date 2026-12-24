@@ -69,3 +69,13 @@ Riksarkivet. Rapportsidan gör inga automatiska arkivsökningar. När du själv
 - **Forskningskö** visar granskningsflaggor i den valda grenen, närmaste led först.
 - En grön punkt betyder att det finns ett källspår på personen. Kontrollera
   alltid föräldralänkarna separat. Vyn begränsas till 20 led och 1 500 platser.
+
+### Personkort och favoriter
+
+Håll pekaren över en punkt för namn och år. Öppna personkortet med ett klick
+på punkten eller namnet i tabellen. Där kan du följa familjelänkar och läsa
+fler uppgifter ur exporten. Ett frågetecken betyder att årtal saknas.
+
+Stjärnan sparar personens ID i webbläsarens lokala lagring för den aktuella
+rapportfilen. Öppna samma fil i samma webbläsarprofil för att återse favoriter.
+En ny rapport har en egen lista. Privat läge eller rensade webbdata kan ta bort listan.

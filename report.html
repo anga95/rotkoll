@@ -33,6 +33,15 @@ tr:hover{background:#fffaf0}footer{margin:24px 0;font-size:14px}
 <h1>Släktöversikt</h1>
 <p>Välj en grupp och sök sedan bland personerna. Kontrollera alltid mot originalkällan.</p>
 <style>
+#personCard{width:min(540px,94vw);max-height:86vh;border:0;border-radius:20px;padding:24px;color:#153f38;background:#fcfbf6;overflow-wrap:anywhere}
+#personCard::backdrop{background:#102e2a77}
+#cardBody dt{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:#49665d;margin-top:16px}
+#cardBody dd{margin:4px 0 0;white-space:pre-wrap}
+#cardBody button{padding:7px;margin:2px}
+#hint{position:fixed;z-index:5;pointer-events:none;background:#153f38;color:white;border-radius:9px;padding:8px 12px;font-size:14px;max-width:90vw}
+button[data-star],.openPerson,#who button{background:transparent;border:none;padding:4px;font-weight:bold;text-decoration:underline;text-underline-offset:3px}
+button[data-star]{color:#986000;font-size:22px;text-decoration:none}
+#tree .star{font-size:16px;fill:#d89912;stroke:#65430f;stroke-width:.5;pointer-events:none}
 #tree{padding:clamp(12px,2vw,28px);background:#fff;border:1px solid #d5ded6;border-radius:20px;margin:24px 0}
 #tree label{display:inline-block;font-size:13px;margin:5px 10px 8px 0;max-width:100%}
 #tree select{display:block;font:inherit;color:inherit;background:#f7faf6;border:1px solid #c8d8cf;border-radius:8px;padding:10px;width:255px;max-width:100%}
@@ -48,6 +57,15 @@ tr:hover{background:#fffaf0}footer{margin:24px 0;font-size:14px}
 </style>
 <article id="tree">
 <h2>Släktvägar</h2>
+<select id="favorites" aria-label="Favoriter"></select><small id="notice"></small>
+<span hidden id="hint"></span>
+<dialog id="personCard" aria-labelledby="cardTitle">
+<button id="closeCard" style="float:right">Stäng ×</button>
+<button id="cardStar"></button>
+<h2 id="cardTitle"></h2>
+<button id="startHere">Utgå från personen</button>
+<dl id="cardBody"></dl>
+</dialog>
 <label>Utgå från<select id="origin"></select></label>
 <label>Riktning<select id="mode"><option>Anor</option><option>Efterkommande</option></select></label>
 <label>Följ vägen till<select id="focusPerson"></select></label>
@@ -68,7 +86,83 @@ const ids=Object.keys(data), el=id=>document.getElementById(id);
 if(!ids.length){el('tree').hidden=true;return}
 const origin=el('origin'), focus=el('focusPerson'), relative=el('relative'), svg=el('mapTree');
 const children=new Map(ids.map(i=>[i,[]]));
-const title=i=>data[i][0]+' '+(data[i][1].match(/\b\d{4}\b/)||[''])[0];
+const yearOf=s=>(s.match(/\b\d{4}\b/)||['?'])[0];
+const title=i=>data[i][0]+' · '+yearOf(data[i][1])+'–'+yearOf(data[i][2]);
+const card=el('personCard'), tip=el('hint'), favorites=new Set();
+let current;
+const storageKey='rotkoll:stars:'+location.pathname;
+try{
+  for(const id of JSON.parse(localStorage.getItem(storageKey)||'[]'))
+    if(children.has(id))favorites.add(id);
+}catch{el('notice').textContent='Favoriter gäller bara denna visning.'}
+function updateStars(){
+  const list=el('favorites');
+  list.replaceChildren(new Option('★ Favoriter ('+favorites.size+')',''));
+  for(const i of favorites)list.add(new Option(title(i),i));
+  for(const mark of svg.querySelectorAll('.star')) mark.style.display=favorites.has(mark.dataset.id)?'':'none';
+  for(const btn of document.querySelectorAll('[data-star]')){
+    const on=favorites.has(btn.dataset.star);
+    btn.textContent=on?'★':'☆';
+    btn.setAttribute('aria-pressed',String(on));
+    btn.setAttribute('aria-label',(on?'Ta bort favorit ':'Favoritmarkera ')+title(btn.dataset.star));
+  }
+}
+function toggle(id){
+  if(favorites.has(id))favorites.delete(id);else favorites.add(id);
+  try{localStorage.setItem(storageKey,JSON.stringify([...favorites]))}
+  catch{el('notice').textContent='Favoriter gäller bara denna visning.'}
+  updateStars();
+}
+function person(id){
+  current=id;
+  const [name,b,d,parents,refs,flags,events,partners]=data[id];
+  el('cardTitle').textContent=title(id);
+  el('cardStar').dataset.star=id;
+  const info=el('cardBody');
+  info.replaceChildren();
+  function field(label,value){
+    if(!value)return;
+    const dt=document.createElement('dt'),dd=document.createElement('dd');
+    dt.textContent=label;dd.textContent=value;info.append(dt,dd);
+  }
+  field(/dopdatum/i.test(b)?'Dopdatum enligt exporten':'Född',b);
+  field('Död',d);
+  for(const [label,value] of events)field(label,value);
+  const siblings=new Set(parents.flatMap(p=>children.get(p)));
+  siblings.delete(id);
+  for(const [label,group] of [['Föräldrar',parents],['Partner',partners],['Barn',children.get(id)],['Syskon och halvsyskon',[...siblings]]]){
+    if(!group.length)continue;
+    field(label,' ');
+    for(const j of group){
+      const btn=document.createElement('button');
+      btn.textContent=title(j);btn.onclick=()=>person(j);
+      info.lastChild.append(btn);
+    }
+  }
+  field('Källspår',refs);
+  for(const [,key] of refs.matchAll(/Riksarkivet ([A-Za-z0-9_]+)/g)){
+    const a=document.createElement('a');a.textContent=' Öppna bild '+key;
+    a.href='https://sok.riksarkivet.se/bildvisning/'+key;a.target='_blank';a.rel='noreferrer';info.lastChild.append(a);
+  }
+  field('Att granska',flags);field('ID i exporten',id);
+  updateStars();
+  if(!card.open)card.showModal();
+  card.scrollTop=0;
+}
+el('cardStar').onclick=()=>toggle(current);
+el('closeCard').onclick=()=>card.close();
+el('startHere').onclick=()=>{card.close();origin.value=current;draw(true);origin.scrollIntoView()};
+el('favorites').onchange=e=>{if(e.target.value)person(e.target.value);e.target.selectedIndex=0};
+document.addEventListener('DOMContentLoaded',()=>{
+  document.querySelectorAll('tbody tr[data-person]').forEach(row=>{
+    const id=row.dataset.person;
+    if(!children.has(id))return;
+    const name=row.querySelector('b'),btn=document.createElement('button'),star=document.createElement('button');
+    btn.className='openPerson';btn.textContent=name.textContent;btn.onclick=()=>person(id);
+    star.dataset.star=id;star.onclick=()=>toggle(id);name.replaceWith(star,btn);
+  });
+  updateStars();
+});
 for(const i of ids){
   for(const p of data[i][3]) children.get(p).push(i);
   for(const box of [origin,relative]) box.add(new Option(title(i)+' · '+i,i));
@@ -140,15 +234,28 @@ function draw(reset){
   for(const n of nodes){
     const [name,b,d,parents,refs,flags]=data[n.i];
     const g=shape('g',{transform:'translate('+n.x+' '+n.y+')',tabindex:0,role:'button','aria-label':title(n.i)});
-    shape('title',{},g).textContent=title(n.i);
+    shape('circle',{r:9,fill:'transparent'},g);
+    g.onmouseenter=g.onfocus=()=>{
+      const rect=g.getBoundingClientRect();
+      tip.textContent=title(n.i);tip.hidden=false;
+      tip.style.left=Math.max(4,Math.min(innerWidth-tip.offsetWidth-6,rect.left))+'px';
+      tip.style.top=(rect.top>tip.offsetHeight+10?rect.top-tip.offsetHeight-6:rect.bottom+5)+'px';
+    };
+    g.onmouseleave=g.onblur=()=>{tip.hidden=true};
     const color=!n.parent?'#236398':/familjelänk|dubblett/.test(flags)?'#d78d36':refs?'#176453':'white';
     shape('circle',{r:n===active?8:5,fill:color,stroke:n===active?'#ba6525':'#20574b','stroke-width':n===active?3:1},g);
     if(names)shape('text',{x:12,y:4,stroke:'#fcfbf6','stroke-width':4,'paint-order':'stroke'},g).textContent=name.length>24?name.slice(0,22)+'…':name;
-    g.onclick=()=>{focus.selectedIndex=n.index;draw(false)};
+    const mark=shape('text',{x:-18,y:5,class:'star'},g);
+    mark.textContent='★';mark.dataset.id=n.i;
+    g.onclick=()=>{tip.hidden=true;focus.selectedIndex=n.index;draw(false);person(n.i)};
     g.onkeydown=e=>{if(e.key==='Enter')g.onclick()};
   }
   const [name,b,d,parents,refs,flags]=data[active.i];
-  el('who').textContent=name+' · '+active.i;
+  const open=document.createElement('button'),star=document.createElement('button');
+  open.textContent=name+' · '+active.i;open.onclick=()=>person(active.i);
+  star.dataset.star=active.i;star.onclick=()=>toggle(active.i);
+  el('who').replaceChildren(star,open);
+  updateStars();
   el('route').textContent=route.map(n=>title(n.i)).join(' → ');
   el('facts').textContent=['Född '+(b||'—'),'Död '+(d||'—'),flags].filter(Boolean).join(' · ');
   el('refs').textContent=refs||'Ingen källa registrerad';

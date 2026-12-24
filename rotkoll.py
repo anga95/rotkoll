@@ -90,6 +90,8 @@ class Person:
     flags: str
     fingerprint: str
     parent_ids: tuple = ()
+    events: tuple = ()
+    partners: tuple = ()
 
 
 def analyze(records):
@@ -97,9 +99,13 @@ def analyze(records):
     names = {i: p.get("NAME", ["?"])[0].replace("/", "").strip() or "?"
              for i, p in people.items()}
     parents = defaultdict(set)
+    partners = defaultdict(set)
     groups = defaultdict(list)
     for i, (kind, family) in records.items():
         if kind == "FAM":
+            couple = set(family.get("HUSB", []) + family.get("WIFE", [])) & people.keys()
+            for member in couple:
+                partners[member].update(couple - {member})
             for child in family.get("CHIL", []):
                 parents[child].update(family.get("HUSB", []) + family.get("WIFE", []))
     for i, p in people.items():
@@ -156,9 +162,20 @@ def analyze(records):
         sources = " · ".join(dict.fromkeys(refs))
         data = json.dumps([p, family, sources], sort_keys=True, ensure_ascii=False)
         digest = hashlib.sha256(data.encode()).hexdigest()
+        events = []
+        for tag, label in [("CHR", "Dop"), ("BAPM", "Dop"), ("BURI", "Begravning"),
+                           ("RESI", "Bosättning"), ("OCCU", "Yrke"), ("EVEN", "Händelse")]:
+            for path, values in p.items():
+                if path in (tag, tag+".DATE", tag+".PLAC", tag+".ADDR", tag+".ADDR.ADR1"):
+                    for index, value in enumerate(values):
+                        types = p.get(tag+".TYPE", [])
+                        caption = types[index] if path == tag and index < len(types) else label
+                        if value and value != "Y":
+                            events.append((caption, value))
         result.append(Person(i, names[i], event("BIRT"), event("DEAT"), family,
                              sources, " · ".join(dict.fromkeys(flags)), digest,
-                             tuple(sorted(parents[i].intersection(people)))))
+                             tuple(sorted(parents[i].intersection(people))),
+                             tuple(events), tuple(sorted(partners[i]))))
     return result
 
 
@@ -182,7 +199,7 @@ def render(people, previous=None):
     missing_ids = {p.key for p in missing}
     rows = []
     for person in people + missing:
-        key, name, birth, death, parents, sources, flags, _, _ = astuple(person)
+        key, name, birth, death, parents, sources, flags = astuple(person)[:7]
         change = changes.get(key, "")
         if key in missing_ids:
             change = "Saknas nu"
@@ -196,7 +213,7 @@ def render(people, previous=None):
             kind = "missing"
         cells = "".join(f"<td>{html.escape(x) or '—'}</td>" for x in
                         [birth, death, parents, sources])
-        rows.append(f'<tr data-kind="{kind}"><td><b>{html.escape(name)}</b>'
+        rows.append(f'<tr data-kind="{kind}" data-person="{html.escape(key)}"><td><b>{html.escape(name)}</b>'
                     f'<small>{html.escape(key)} {change}</small></td>{cells}<td>{warning}</td></tr>')
     counts = [len(people), sum("Möjlig dubblett" in p.flags for p in people),
               sum("Saknar källa" in p.flags for p in people),
@@ -211,7 +228,7 @@ def render(people, previous=None):
     buttons = "".join(f'<button data-filter="{code}">{label}<strong>{count}</strong></button>'
                       for code, label, count in zip(codes, labels, counts))
     template = Path(__file__).with_name("report.html").read_text(encoding="utf-8")
-    graph = {p.key: [p.name, p.birth, p.death, p.parent_ids, p.sources, p.flags] for p in people}
+    graph = {p.key: [p.name, p.birth, p.death, p.parent_ids, p.sources, p.flags, p.events, p.partners] for p in people}
     payload = json.dumps(graph, ensure_ascii=False).replace("<", r"\u003c")
     template = template.replace("/*GRAPH*/", payload)
     return template.replace("<!--FILTERS-->", buttons).replace("<!--ROWS-->", "".join(rows))

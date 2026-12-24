@@ -117,3 +117,18 @@ class Review(unittest.TestCase):
         page = render(analyze(parse("0 @A@ INDI\n1 BIRT\n2 PLAC </script><script>bad")))
         self.assertNotIn("</script><script>bad", page)
         self.assertIn(r"\u003c/script>", page)
+
+    def test_profile(self):
+        people = analyze(parse("""0 @A@ INDI
+1 EVEN Alias
+2 TYPE Namnvariant
+1 BURI
+2 DATE 1 JAN 1900
+0 @B@ INDI
+0 @F@ FAM
+1 HUSB @A@
+1 WIFE @B@
+"""))
+        self.assertEqual(people[0].partners, ("@B@",))
+        self.assertIn(("Namnvariant", "Alias"), people[0].events)
+        self.assertIn(("Begravning", "1 JAN 1900"), people[0].events)
